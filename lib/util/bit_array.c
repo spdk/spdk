@@ -321,6 +321,22 @@ spdk_bit_array_load_mask(struct spdk_bit_array *ba, const void *mask)
 	}
 }
 
+int
+spdk_bit_array_copy(struct spdk_bit_array *dst, const struct spdk_bit_array *src)
+{
+	uint32_t cap_dst = spdk_bit_array_capacity(dst);
+	uint32_t cap_src = spdk_bit_array_capacity(src);
+	uint32_t word_cnt;
+
+	if (cap_dst != cap_src) {
+		return -EINVAL;
+	}
+
+	word_cnt = spdk_divide_round_up(dst->bit_count, SPDK_BIT_ARRAY_WORD_BITS);
+	memcpy(dst->words, src->words, (size_t)word_cnt * SPDK_BIT_ARRAY_WORD_BYTES);
+	return 0;
+}
+
 void
 spdk_bit_array_clear_mask(struct spdk_bit_array *ba)
 {

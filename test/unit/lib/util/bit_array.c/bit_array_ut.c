@@ -317,6 +317,59 @@ test_mask_clear(void)
 	spdk_bit_array_free(&ba);
 }
 
+static void
+test_copy(void)
+{
+	struct spdk_bit_array *src, *dst, *dst_bad;
+	int rc;
+
+	src = spdk_bit_array_create(65);
+	SPDK_CU_ASSERT_FATAL(src != NULL);
+
+	dst_bad = spdk_bit_array_create(64);
+	SPDK_CU_ASSERT_FATAL(dst_bad != NULL);
+
+	rc = spdk_bit_array_copy(dst_bad, src);
+	CU_ASSERT(rc == -EINVAL);
+
+	spdk_bit_array_free(&dst_bad);
+
+	dst = spdk_bit_array_create(65);
+	SPDK_CU_ASSERT_FATAL(dst != NULL);
+
+	spdk_bit_array_set(src, 0);
+	spdk_bit_array_set(src, 5);
+	spdk_bit_array_set(src, 63);
+	spdk_bit_array_set(src, 64);
+
+	CU_ASSERT(!spdk_bit_array_get(dst, 0));
+	CU_ASSERT(!spdk_bit_array_get(dst, 5));
+	CU_ASSERT(!spdk_bit_array_get(dst, 63));
+	CU_ASSERT(!spdk_bit_array_get(dst, 64));
+
+	rc = spdk_bit_array_copy(dst, src);
+	CU_ASSERT(rc == 0);
+
+	CU_ASSERT(spdk_bit_array_get(dst, 0));
+	CU_ASSERT(spdk_bit_array_get(dst, 5));
+	CU_ASSERT(spdk_bit_array_get(dst, 63));
+	CU_ASSERT(spdk_bit_array_get(dst, 64));
+
+	CU_ASSERT(!spdk_bit_array_get(dst, 1));
+	CU_ASSERT(!spdk_bit_array_get(dst, 62));
+
+	spdk_bit_array_clear(dst, 5);
+	CU_ASSERT(!spdk_bit_array_get(dst, 5));
+	CU_ASSERT(spdk_bit_array_get(src, 5));
+
+	spdk_bit_array_clear(src, 63);
+	CU_ASSERT(!spdk_bit_array_get(src, 63));
+	CU_ASSERT(spdk_bit_array_get(dst, 63));
+
+	spdk_bit_array_free(&dst);
+	spdk_bit_array_free(&src);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -335,6 +388,7 @@ main(int argc, char **argv)
 	CU_ADD_TEST(suite, test_count);
 	CU_ADD_TEST(suite, test_mask_store_load);
 	CU_ADD_TEST(suite, test_mask_clear);
+	CU_ADD_TEST(suite, test_copy);
 
 
 	num_failures = spdk_ut_run_tests(argc, argv, NULL);

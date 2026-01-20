@@ -162,11 +162,32 @@ void spdk_bit_array_store_mask(const struct spdk_bit_array *ba, void *mask);
 void spdk_bit_array_load_mask(struct spdk_bit_array *ba, const void *mask);
 
 /**
+ * Copy the contents of one bit array to another.
+ *
+ * \param dst Destination bit array.
+ * \param src Source bit array.
+ *
+ * \return 0 on success, -EINVAL if capacities of dst and src differ.
+ */
+int spdk_bit_array_copy(struct spdk_bit_array *dst, const struct spdk_bit_array *src);
+
+/**
  * Clear (to 0) bit array bitmask.
  *
  * \param ba Bit array.
  */
 void spdk_bit_array_clear_mask(struct spdk_bit_array *ba);
+
+/**
+ * Iterate over all set bits in a bit array.
+ *
+ * \param ba The bit array to iterate.
+ * \param i A uint32_t iterator variable that will be set to each set bit index.
+ */
+#define SPDK_BIT_ARRAY_FOREACH_SET(ba, i)					\
+	for (i = spdk_bit_array_find_first_set(ba, 0);				\
+	     i != UINT32_MAX;							\
+	     i = spdk_bit_array_find_first_set(ba, i + 1))
 
 #ifdef __cplusplus
 }
