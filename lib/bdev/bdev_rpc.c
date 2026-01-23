@@ -1113,7 +1113,7 @@ rpc_bdev_get_histogram_borders(struct spdk_jsonrpc_request *request,
 		goto cleanup;
 	}
 
-	rpc_ctx = calloc(1, sizeof(struct _rpc_bdev_get_histogram_ctx));
+	rpc_ctx = calloc(1, sizeof(*rpc_ctx));
 	if (rpc_ctx == NULL) {
 		SPDK_ERRLOG("Failed to allocate _rpc_bdev_get_histogram_ctx struct\n");
 		spdk_jsonrpc_send_error_response(request, SPDK_JSONRPC_ERROR_INTERNAL_ERROR,

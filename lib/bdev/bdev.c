@@ -10583,14 +10583,13 @@ spdk_bdev_histogram_enable_ext(struct spdk_bdev *bdev, spdk_bdev_histogram_statu
 {
 	struct spdk_bdev_histogram_ctx *ctx;
 
-	ctx = calloc(1, sizeof(struct spdk_bdev_histogram_ctx));
+	ctx = calloc(1, sizeof(*ctx));
 	if (ctx == NULL) {
 		cb_fn(cb_arg, -ENOMEM);
 		return;
 	}
 
 	ctx->bdev = bdev;
-	ctx->status = 0;
 	ctx->cb_fn = cb_fn;
 	ctx->cb_arg = cb_arg;
 
@@ -10714,7 +10713,7 @@ spdk_bdev_histogram_get(struct spdk_bdev *bdev, struct spdk_histogram_data *hist
 {
 	struct spdk_bdev_histogram_data_ctx *ctx;
 
-	ctx = calloc(1, sizeof(struct spdk_bdev_histogram_data_ctx));
+	ctx = calloc(1, sizeof(*ctx));
 	if (ctx == NULL) {
 		cb_fn(cb_arg, -ENOMEM, NULL);
 		return;
