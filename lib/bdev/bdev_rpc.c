@@ -908,7 +908,7 @@ rpc_bdev_enable_histogram(struct spdk_jsonrpc_request *request,
 		io_type = spdk_bdev_get_io_type(req.opc);
 		if (io_type == -1) {
 			SPDK_ERRLOG("Invalid IO type\n");
-			spdk_jsonrpc_send_error_response(request, SPDK_JSONRPC_ERROR_INTERNAL_ERROR,
+			spdk_jsonrpc_send_error_response(request, SPDK_JSONRPC_ERROR_INVALID_PARAMS,
 							 "Invalid Io type");
 			goto cleanup;
 		}
@@ -950,15 +950,13 @@ rpc_encode_histogram(struct spdk_jsonrpc_request *request, struct spdk_histogram
 
 	encoded_histogram = malloc(dst_len);
 	if (encoded_histogram == NULL) {
-		spdk_jsonrpc_send_error_response(request, SPDK_JSONRPC_ERROR_INTERNAL_ERROR,
-						 spdk_strerror(ENOMEM));
+		spdk_jsonrpc_send_error_response(request, -ENOMEM, spdk_strerror(ENOMEM));
 		return;
 	}
 
 	rc = spdk_base64_encode(encoded_histogram, histogram->bucket, src_len);
 	if (rc != 0) {
-		spdk_jsonrpc_send_error_response(request, SPDK_JSONRPC_ERROR_INTERNAL_ERROR,
-						 spdk_strerror(-rc));
+		spdk_jsonrpc_send_error_response(request, rc, spdk_strerror(-rc));
 		free(encoded_histogram);
 		return;
 	}
@@ -986,8 +984,7 @@ rpc_dump_histogram_borders(struct _rpc_bdev_get_histogram_ctx *rpc_ctx,
 
 	ctx = spdk_histogram_get_borders_count_alloc_ctx(rpc_ctx->borders.items, rpc_ctx->borders.count);
 	if (ctx == NULL) {
-		spdk_jsonrpc_send_error_response(rpc_ctx->request, SPDK_JSONRPC_ERROR_INTERNAL_ERROR,
-						 spdk_strerror(ENOMEM));
+		spdk_jsonrpc_send_error_response(rpc_ctx->request, -ENOMEM, spdk_strerror(ENOMEM));
 		return;
 	}
 
@@ -1012,8 +1009,7 @@ _rpc_bdev_histogram_data_cb(void *cb_arg, int status, struct spdk_histogram_data
 	struct spdk_jsonrpc_request *request = rpc_ctx->request;
 
 	if (status != 0) {
-		spdk_jsonrpc_send_error_response(request, SPDK_JSONRPC_ERROR_INTERNAL_ERROR,
-						 spdk_strerror(-status));
+		spdk_jsonrpc_send_error_response(request, status, spdk_strerror(-status));
 		spdk_histogram_data_free(histogram);
 		free(rpc_ctx);
 		return;
@@ -1081,8 +1077,7 @@ rpc_bdev_get_histogram(struct spdk_jsonrpc_request *request,
 	rpc_ctx = calloc(1, sizeof(*rpc_ctx));
 	if (rpc_ctx == NULL) {
 		SPDK_ERRLOG("Failed to allocate _rpc_bdev_get_histogram_ctx struct\n");
-		spdk_jsonrpc_send_error_response(request, SPDK_JSONRPC_ERROR_INTERNAL_ERROR,
-						 "Failed to allocate _rpc_bdev_get_histogram_ctx struct");
+		spdk_jsonrpc_send_error_response(request, -ENOMEM, spdk_strerror(ENOMEM));
 		goto cleanup;
 	}
 	rpc_ctx->request = request;
@@ -1116,8 +1111,7 @@ rpc_bdev_get_histogram_borders(struct spdk_jsonrpc_request *request,
 	rpc_ctx = calloc(1, sizeof(*rpc_ctx));
 	if (rpc_ctx == NULL) {
 		SPDK_ERRLOG("Failed to allocate _rpc_bdev_get_histogram_ctx struct\n");
-		spdk_jsonrpc_send_error_response(request, SPDK_JSONRPC_ERROR_INTERNAL_ERROR,
-						 "Failed to allocate _rpc_bdev_get_histogram_ctx struct");
+		spdk_jsonrpc_send_error_response(request, -ENOMEM, spdk_strerror(ENOMEM));
 		goto cleanup;
 	}
 	rpc_ctx->request = request;
