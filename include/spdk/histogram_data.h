@@ -360,6 +360,28 @@ spdk_histogram_get_borders_count_free_ctx(struct spdk_histogram_borders *ctx)
 	free(ctx);
 }
 
+static inline void
+spdk_histogram_check_empty_cb(void *ctx, uint64_t start, uint64_t end, uint64_t count,
+			      uint64_t so_far, uint64_t total)
+{
+	bool *empty = (bool *)ctx;
+	if (count != 0) {
+		*empty = false;
+	}
+}
+
+static inline bool
+spdk_histogram_data_is_empty(struct spdk_histogram_data *h)
+{
+	bool empty = true;
+
+	if (h != NULL) {
+		spdk_histogram_data_iterate(h, spdk_histogram_check_empty_cb, &empty);
+	}
+
+	return empty;
+}
+
 #ifdef __cplusplus
 }
 #endif

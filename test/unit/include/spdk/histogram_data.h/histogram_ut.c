@@ -224,6 +224,30 @@ histogram_get_with_borders_test(void)
 	spdk_histogram_data_free(h);
 }
 
+static void
+histogram_is_empty_test(void)
+{
+	struct spdk_histogram_data *h;
+
+	/* NULL histogram is empty */
+	CU_ASSERT(spdk_histogram_data_is_empty(NULL) == true);
+
+	/* Freshly allocated histogram is empty */
+	h = spdk_histogram_data_alloc();
+	SPDK_CU_ASSERT_FATAL(h != NULL);
+	CU_ASSERT(spdk_histogram_data_is_empty(h) == true);
+
+	/* After tally, histogram is not empty */
+	spdk_histogram_data_tally(h, 1000);
+	CU_ASSERT(spdk_histogram_data_is_empty(h) == false);
+
+	/* After reset, histogram is empty again */
+	spdk_histogram_data_reset(h);
+	CU_ASSERT(spdk_histogram_data_is_empty(h) == true);
+
+	spdk_histogram_data_free(h);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -244,7 +268,8 @@ main(int argc, char **argv)
 		CU_add_test(suite, "histogram_test", histogram_test) == NULL ||
 		CU_add_test(suite, "histogram_merge", histogram_merge) == NULL ||
 		CU_add_test(suite, "histogram_min_max_range_test", histogram_min_max_range_test) == NULL ||
-		CU_add_test(suite, "histogram_get_with_borders_test", histogram_get_with_borders_test) == NULL
+		CU_add_test(suite, "histogram_get_with_borders_test", histogram_get_with_borders_test) == NULL ||
+		CU_add_test(suite, "histogram_is_empty_test", histogram_is_empty_test) == NULL
 	) {
 		CU_cleanup_registry();
 		return CU_get_error();
