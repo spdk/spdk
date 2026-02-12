@@ -4572,7 +4572,12 @@ bdev_channel_create(void *io_device, void *ctx_buf)
 
 	assert(ch->histogram == NULL);
 	if (bdev->internal.histogram_enabled) {
-		ch->histogram = spdk_histogram_data_alloc();
+		ch->histogram = spdk_histogram_data_alloc_sized_ext(
+					bdev->internal.histogram_granularity,
+					bdev->internal.histogram_min_val,
+					bdev->internal.histogram_max_val
+				);
+
 		if (ch->histogram == NULL) {
 			SPDK_ERRLOG("Could not allocate histogram\n");
 		}
@@ -10567,8 +10572,11 @@ bdev_histogram_enable_channel(struct spdk_bdev_channel_iter *i, struct spdk_bdev
 	int status = 0;
 
 	if (ch->histogram == NULL) {
-		ch->histogram = spdk_histogram_data_alloc_sized_ext(bdev->internal.histogram_granularity,
-				bdev->internal.histogram_min_val, bdev->internal.histogram_max_val);
+		ch->histogram = spdk_histogram_data_alloc_sized_ext(
+					bdev->internal.histogram_granularity,
+					bdev->internal.histogram_min_val,
+					bdev->internal.histogram_max_val
+				);
 		if (ch->histogram == NULL) {
 			status = -ENOMEM;
 		}

@@ -2077,7 +2077,11 @@ bdevperf_construct_job(struct spdk_bdev *bdev, struct job_config *config,
 		}
 	}
 
-	job->histogram = spdk_histogram_data_alloc();
+	job->histogram = spdk_histogram_data_alloc_sized_ext(
+				 SPDK_HISTOGRAM_GRANULARITY_DEFAULT,
+				 0,
+				 UINT64_MAX
+			 );
 	if (job->histogram == NULL) {
 		fprintf(stderr, "Failed to allocate histogram\n");
 		bdevperf_job_free(job);

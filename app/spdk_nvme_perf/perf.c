@@ -3916,7 +3916,11 @@ allocate_ns_worker(struct ns_entry *entry, struct worker_thread *worker)
 	printf("Associating %s with lcore %d\n", entry->name, worker->lcore);
 	ns_worker_stats_reset(&ns_ctx->stats);
 	ns_ctx->entry = entry;
-	ns_ctx->histogram = spdk_histogram_data_alloc();
+	ns_ctx->histogram = spdk_histogram_data_alloc_sized_ext(
+				    SPDK_HISTOGRAM_GRANULARITY_DEFAULT,
+				    0,
+				    UINT64_MAX
+			    );
 	if (g_number_ios_percent > 0) {
 		/* Weighted-average IO size across all workloads: ensures that the total
 		 * bytes submitted covers g_number_ios_percent% of the namespace for any
