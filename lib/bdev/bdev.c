@@ -10577,6 +10577,55 @@ bdev_histogram_enable_channel(struct spdk_bdev_channel_iter *i, struct spdk_bdev
 	spdk_bdev_for_each_channel_continue(i, status);
 }
 
+static void
+bdev_histogram_enable(struct spdk_bdev *bdev, struct spdk_bdev_histogram_ctx *ctx,
+		      struct spdk_bdev_enable_histogram_opts *opts)
+{
+	spdk_spin_lock(&bdev->internal.spinlock);
+	if (bdev->internal.histogram_in_progress) {
+		spdk_spin_unlock(&bdev->internal.spinlock);
+		ctx->cb_fn(ctx->cb_arg, -EAGAIN);
+		free(ctx);
+		return;
+	}
+
+	bdev->internal.histogram_in_progress = true;
+	spdk_spin_unlock(&bdev->internal.spinlock);
+
+	bdev->internal.histogram_enabled = true;
+	bdev->internal.histogram_io_type = opts->io_type;
+	bdev->internal.histogram_granularity = opts->granularity;
+	bdev->internal.histogram_min_val = spdk_nsec_to_ticks(opts->min_nsec);
+	if (opts->max_nsec == UINT64_MAX) {
+		bdev->internal.histogram_max_val = UINT64_MAX;
+	} else {
+		bdev->internal.histogram_max_val = spdk_nsec_to_ticks(opts->max_nsec);
+	}
+
+	spdk_bdev_for_each_channel(bdev, bdev_histogram_enable_channel, ctx,
+				   bdev_histogram_enable_channel_cb);
+}
+
+static void
+bdev_histogram_disable(struct spdk_bdev *bdev, struct spdk_bdev_histogram_ctx *ctx)
+{
+	spdk_spin_lock(&bdev->internal.spinlock);
+	if (bdev->internal.histogram_in_progress) {
+		spdk_spin_unlock(&bdev->internal.spinlock);
+		ctx->cb_fn(ctx->cb_arg, -EAGAIN);
+		free(ctx);
+		return;
+	}
+
+	bdev->internal.histogram_in_progress = true;
+	spdk_spin_unlock(&bdev->internal.spinlock);
+
+	bdev->internal.histogram_enabled = false;
+
+	spdk_bdev_for_each_channel(bdev, bdev_histogram_disable_channel, ctx,
+				   bdev_histogram_disable_channel_cb);
+}
+
 void
 spdk_bdev_histogram_enable_ext(struct spdk_bdev *bdev, spdk_bdev_histogram_status_cb cb_fn,
 			       void *cb_arg, bool enable, struct spdk_bdev_enable_histogram_opts *opts)
@@ -10593,34 +10642,10 @@ spdk_bdev_histogram_enable_ext(struct spdk_bdev *bdev, spdk_bdev_histogram_statu
 	ctx->cb_fn = cb_fn;
 	ctx->cb_arg = cb_arg;
 
-	spdk_spin_lock(&bdev->internal.spinlock);
-	if (bdev->internal.histogram_in_progress) {
-		spdk_spin_unlock(&bdev->internal.spinlock);
-		free(ctx);
-		cb_fn(cb_arg, -EAGAIN);
-		return;
-	}
-
-	bdev->internal.histogram_in_progress = true;
-	spdk_spin_unlock(&bdev->internal.spinlock);
-
-	bdev->internal.histogram_enabled = enable;
-	bdev->internal.histogram_io_type = opts->io_type;
-	bdev->internal.histogram_granularity = opts->granularity;
-	bdev->internal.histogram_min_val = spdk_nsec_to_ticks(opts->min_nsec);
-	if (opts->max_nsec == UINT64_MAX) {
-		bdev->internal.histogram_max_val = UINT64_MAX;
-	} else {
-		bdev->internal.histogram_max_val = spdk_nsec_to_ticks(opts->max_nsec);
-	}
-
 	if (enable) {
-		/* Allocate histogram for each channel */
-		spdk_bdev_for_each_channel(bdev, bdev_histogram_enable_channel, ctx,
-					   bdev_histogram_enable_channel_cb);
+		bdev_histogram_enable(bdev, ctx, opts);
 	} else {
-		spdk_bdev_for_each_channel(bdev, bdev_histogram_disable_channel, ctx,
-					   bdev_histogram_disable_channel_cb);
+		bdev_histogram_disable(bdev, ctx);
 	}
 }
 
