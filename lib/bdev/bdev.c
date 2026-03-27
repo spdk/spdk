@@ -10581,12 +10581,17 @@ static void
 bdev_histogram_enable(struct spdk_bdev *bdev, struct spdk_bdev_histogram_ctx *ctx,
 		      struct spdk_bdev_enable_histogram_opts *opts)
 {
+	int rc = 0;
+
 	spdk_spin_lock(&bdev->internal.spinlock);
 	if (bdev->internal.histogram_in_progress) {
-		spdk_spin_unlock(&bdev->internal.spinlock);
-		ctx->cb_fn(ctx->cb_arg, -EAGAIN);
-		free(ctx);
-		return;
+		rc = -EAGAIN;
+		goto err;
+	}
+
+	if (bdev->internal.histogram_enabled) {
+		rc = -EALREADY;
+		goto err;
 	}
 
 	bdev->internal.histogram_in_progress = true;
@@ -10604,6 +10609,13 @@ bdev_histogram_enable(struct spdk_bdev *bdev, struct spdk_bdev_histogram_ctx *ct
 
 	spdk_bdev_for_each_channel(bdev, bdev_histogram_enable_channel, ctx,
 				   bdev_histogram_enable_channel_cb);
+
+	return;
+
+err:
+	spdk_spin_unlock(&bdev->internal.spinlock);
+	ctx->cb_fn(ctx->cb_arg, rc);
+	free(ctx);
 }
 
 static void

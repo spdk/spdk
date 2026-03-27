@@ -3972,7 +3972,33 @@ bdev_histograms(void)
 	CU_ASSERT(g_status == 0);
 	CU_ASSERT(g_count == 2);
 
+	/* Try to re-enable histogram */
+	spdk_bdev_histogram_enable(bdev, histogram_status_cb, NULL, true);
+	poll_threads();
+	CU_ASSERT(g_status == -EALREADY);
+
 	/* Disable histogram */
+	spdk_histogram_data_reset(histogram);
+	spdk_bdev_histogram_enable(bdev, histogram_status_cb, NULL, false);
+	poll_threads();
+	CU_ASSERT(g_status == 0);
+	CU_ASSERT(bdev->internal.histogram_enabled == false);
+
+	/* Re-enable and verify all per-type histograms start empty again. */
+	spdk_bdev_histogram_enable(bdev, histogram_status_cb, NULL, true);
+	poll_threads();
+	CU_ASSERT(g_status == 0);
+	CU_ASSERT(bdev->internal.histogram_enabled == true);
+	spdk_bdev_histogram_get(bdev, histogram, histogram_data_cb, NULL);
+	poll_threads();
+	CU_ASSERT(g_status == 0);
+	SPDK_CU_ASSERT_FATAL(g_histogram != NULL);
+
+	g_count = 0;
+	spdk_histogram_data_iterate(g_histogram, histogram_io_count, NULL);
+	CU_ASSERT(g_count == 0);
+
+	/* Disable again to leave state clean */
 	spdk_bdev_histogram_enable(bdev, histogram_status_cb, NULL, false);
 	poll_threads();
 	CU_ASSERT(g_status == 0);

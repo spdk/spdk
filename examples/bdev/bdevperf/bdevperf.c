@@ -1808,8 +1808,13 @@ bdevperf_enable_histogram(bool enable)
 		if (bdev) {
 			rc = _bdevperf_enable_histogram(&enable, bdev);
 		} else {
-			fprintf(stderr, "Unable to find bdev '%s'\n", g_job_bdev_name);
-			rc = -1;
+			/* If the bdev doesn't exist and we're disabling, treat it as success */
+			if (!enable) {
+				rc = 0;
+			} else {
+				fprintf(stderr, "Unable to find bdev '%s'\n", g_job_bdev_name);
+				rc = -1;
+			}
 		}
 	} else {
 		rc = spdk_for_each_bdev_leaf(&enable, _bdevperf_enable_histogram);
@@ -2727,6 +2732,9 @@ rpc_perform_tests_reset(void)
 
 	/* Reset g_show_performance_period_num to 0 for the next test run. */
 	g_show_performance_period_num = 0;
+
+	/* Disable histogram collection for the next test run. */
+	bdevperf_enable_histogram(false);
 }
 
 static void
