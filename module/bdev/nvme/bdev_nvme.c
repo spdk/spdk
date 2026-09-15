@@ -232,8 +232,8 @@ struct nvme_bdev_io {
 	/** Keeps track if first of fused commands was submitted */
 	bool first_fused_submitted;
 
-	/** Keeps track if first of fused commands was completed */
-	bool first_fused_completed;
+	/** Keeps track if one fused command completion was received. */
+	bool one_fused_completed;
 
 	/** Expiration value in ticks to retry the current I/O. */
 	uint64_t retry_ticks;
@@ -8513,31 +8513,48 @@ bdev_nvme_comparev_done(void *ref, const struct spdk_nvme_cpl *cpl)
 }
 
 static void
-bdev_nvme_comparev_and_writev_done(void *ref, const struct spdk_nvme_cpl *cpl)
+bdev_nvme_comparev_and_writev_done(struct nvme_bdev_io *bio,
+				   const struct spdk_nvme_cpl *cmp_cpl,
+				   const struct spdk_nvme_cpl *wr_cpl)
+{
+	if (spdk_nvme_cpl_is_error(cmp_cpl)) {
+		if (!spdk_nvme_cpl_is_error(wr_cpl)) {
+			SPDK_ERRLOG("Unexpected write success after compare failure.\n");
+		}
+		bdev_nvme_io_complete_nvme_status(bio, cmp_cpl);
+	} else {
+		bdev_nvme_io_complete_nvme_status(bio, wr_cpl);
+	}
+}
+
+static void
+bdev_nvme_comparev_and_writev_compare_done(void *ref, const struct spdk_nvme_cpl *cpl)
 {
 	struct nvme_bdev_io *bio = ref;
 
-	/* Compare operation completion */
-	if (!bio->first_fused_completed) {
-		/* Save compare result for write callback */
+	if (!bio->one_fused_completed) {
 		bio->cpl = *cpl;
-		bio->first_fused_completed = true;
+		bio->one_fused_completed = true;
 		return;
 	}
 
-	/* Write operation completion */
-	if (spdk_nvme_cpl_is_error(&bio->cpl)) {
-		/* If bio->cpl is already an error, it means the compare operation failed.  In that case,
-		 * complete the IO with the compare operation's status.
-		 */
-		if (!spdk_nvme_cpl_is_error(cpl)) {
-			SPDK_ERRLOG("Unexpected write success after compare failure.\n");
-		}
+	/* Write already completed; bio->cpl holds the write status. */
+	bdev_nvme_comparev_and_writev_done(bio, cpl, &bio->cpl);
+}
 
-		bdev_nvme_io_complete_nvme_status(bio, &bio->cpl);
-	} else {
-		bdev_nvme_io_complete_nvme_status(bio, cpl);
+static void
+bdev_nvme_comparev_and_writev_write_done(void *ref, const struct spdk_nvme_cpl *cpl)
+{
+	struct nvme_bdev_io *bio = ref;
+
+	if (!bio->one_fused_completed) {
+		bio->cpl = *cpl;
+		bio->one_fused_completed = true;
+		return;
 	}
+
+	/* Compare already completed; bio->cpl holds the compare status. */
+	bdev_nvme_comparev_and_writev_done(bio, &bio->cpl, cpl);
 }
 
 static void
@@ -9008,7 +9025,7 @@ bdev_nvme_comparev_and_writev(struct nvme_bdev_io *bio, struct iovec *cmp_iov, i
 
 	if (bdev_io->num_retries == 0) {
 		bio->first_fused_submitted = false;
-		bio->first_fused_completed = false;
+		bio->one_fused_completed = false;
 	}
 
 	if (!bio->first_fused_submitted) {
@@ -9016,7 +9033,7 @@ bdev_nvme_comparev_and_writev(struct nvme_bdev_io *bio, struct iovec *cmp_iov, i
 		memset(&bio->cpl, 0, sizeof(bio->cpl));
 
 		rc = spdk_nvme_ns_cmd_comparev_with_md(ns, qpair, lba, lba_count,
-						       bdev_nvme_comparev_and_writev_done, bio, flags,
+						       bdev_nvme_comparev_and_writev_compare_done, bio, flags,
 						       bdev_nvme_queued_reset_sgl, bdev_nvme_queued_next_sge, md, 0, 0);
 		if (rc == 0) {
 			bio->first_fused_submitted = true;
@@ -9032,7 +9049,7 @@ bdev_nvme_comparev_and_writev(struct nvme_bdev_io *bio, struct iovec *cmp_iov, i
 	flags |= SPDK_NVME_IO_FLAGS_FUSE_SECOND;
 
 	rc = spdk_nvme_ns_cmd_writev_with_md(ns, qpair, lba, lba_count,
-					     bdev_nvme_comparev_and_writev_done, bio, flags,
+					     bdev_nvme_comparev_and_writev_write_done, bio, flags,
 					     bdev_nvme_queued_reset_fused_sgl, bdev_nvme_queued_next_fused_sge, md, 0, 0);
 	if (rc != 0 && rc != -ENOMEM) {
 		SPDK_ERRLOG("write failed: rc = %d\n", rc);

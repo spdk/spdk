@@ -2570,6 +2570,100 @@ ut_test_submit_fused_nvme_cmd(struct spdk_io_channel *ch, struct spdk_bdev_io *b
 }
 
 static void
+ut_init_fused_cpl(struct spdk_nvme_cpl *cpl, int sct, int sc)
+{
+	memset(cpl, 0, sizeof(*cpl));
+	cpl->status.sct = sct;
+	cpl->status.sc = sc;
+	/* Force completion so the retry path does not swallow the status. */
+	cpl->status.dnr = 1;
+}
+
+static void
+ut_reset_fused_bio(struct spdk_bdev_io *bdev_io)
+{
+	struct nvme_bdev_io *bio = (struct nvme_bdev_io *)bdev_io->driver_ctx;
+
+	bdev_io->type = SPDK_BDEV_IO_TYPE_COMPARE_AND_WRITE;
+	bdev_io->internal.f.in_submit_request = true;
+	bdev_io->internal.status = SPDK_BDEV_IO_STATUS_PENDING;
+	bdev_io->internal.error.nvme.sct = 0;
+	bdev_io->internal.error.nvme.sc = 0;
+	bio->one_fused_completed = false;
+	memset(&bio->cpl, 0, sizeof(bio->cpl));
+}
+
+static void
+ut_test_fused_completion(struct spdk_bdev_io *bdev_io,
+			 const struct spdk_nvme_cpl *cmp_cpl,
+			 const struct spdk_nvme_cpl *wr_cpl,
+			 bool write_first,
+			 int exp_sct, int exp_sc)
+{
+	struct nvme_bdev_io *bio = (struct nvme_bdev_io *)bdev_io->driver_ctx;
+
+	ut_reset_fused_bio(bdev_io);
+
+	if (write_first) {
+		bdev_nvme_comparev_and_writev_write_done(bio, wr_cpl);
+	} else {
+		bdev_nvme_comparev_and_writev_compare_done(bio, cmp_cpl);
+	}
+	CU_ASSERT(bio->one_fused_completed == true);
+	CU_ASSERT(bdev_io->internal.f.in_submit_request == true);
+	CU_ASSERT(bdev_io->internal.status == SPDK_BDEV_IO_STATUS_PENDING);
+
+	if (write_first) {
+		bdev_nvme_comparev_and_writev_compare_done(bio, cmp_cpl);
+	} else {
+		bdev_nvme_comparev_and_writev_write_done(bio, wr_cpl);
+	}
+	CU_ASSERT(bdev_io->internal.f.in_submit_request == false);
+	CU_ASSERT(bdev_io->internal.status == SPDK_BDEV_IO_STATUS_NVME_ERROR);
+	CU_ASSERT_EQUAL(bdev_io->internal.error.nvme.sct, exp_sct);
+	CU_ASSERT_EQUAL(bdev_io->internal.error.nvme.sc, exp_sc);
+}
+
+static void
+ut_test_fused_completion_orders(struct spdk_bdev_io *bdev_io)
+{
+	struct spdk_nvme_cpl compare_fail = {};
+	struct spdk_nvme_cpl write_abort = {};
+	struct spdk_nvme_cpl compare_ok = {};
+	struct spdk_nvme_cpl write_err = {};
+
+	ut_init_fused_cpl(&compare_fail, SPDK_NVME_SCT_MEDIA_ERROR,
+			  SPDK_NVME_SC_COMPARE_FAILURE);
+	ut_init_fused_cpl(&write_abort, SPDK_NVME_SCT_GENERIC,
+			  SPDK_NVME_SC_ABORTED_FAILED_FUSED);
+	ut_init_fused_cpl(&compare_ok, SPDK_NVME_SCT_GENERIC,
+			  SPDK_NVME_SC_SUCCESS);
+	ut_init_fused_cpl(&write_err, SPDK_NVME_SCT_GENERIC,
+			  SPDK_NVME_SC_DATA_TRANSFER_ERROR);
+
+	/* Compare mismatch first, then write abort. */
+	ut_test_fused_completion(bdev_io, &compare_fail, &write_abort, false,
+				 SPDK_NVME_SCT_MEDIA_ERROR,
+				 SPDK_NVME_SC_COMPARE_FAILURE);
+
+	/* Write abort may arrive before the compare mismatch. The stored
+	 * status must still be COMPARE_FAILURE so fused-status reports
+	 * the mismatch rather than a generic write abort.
+	 */
+	ut_test_fused_completion(bdev_io, &compare_fail, &write_abort, true,
+				 SPDK_NVME_SCT_MEDIA_ERROR,
+				 SPDK_NVME_SC_COMPARE_FAILURE);
+
+	/* Independent write failure, either arrival order. */
+	ut_test_fused_completion(bdev_io, &compare_ok, &write_err, true,
+				 SPDK_NVME_SCT_GENERIC,
+				 SPDK_NVME_SC_DATA_TRANSFER_ERROR);
+	ut_test_fused_completion(bdev_io, &compare_ok, &write_err, false,
+				 SPDK_NVME_SCT_GENERIC,
+				 SPDK_NVME_SC_DATA_TRANSFER_ERROR);
+}
+
+static void
 ut_test_submit_admin_cmd(struct spdk_io_channel *ch, struct spdk_bdev_io *bdev_io,
 			 struct spdk_nvme_ctrlr *ctrlr)
 {
@@ -2670,6 +2764,69 @@ test_submit_nvme_cmd(void)
 
 	spdk_put_io_channel(ch);
 
+	poll_threads();
+
+	rc = spdk_bdev_nvme_delete("nvme0", &g_any_path, NULL, NULL);
+	CU_ASSERT(rc == 0);
+
+	ut_complete_async_delete();
+
+	CU_ASSERT(nvme_ctrlr_get_by_name("nvme0") == NULL);
+}
+
+static void
+test_fused_completion_orders(void)
+{
+	struct spdk_nvme_transport_id trid = {};
+	struct spdk_nvme_ctrlr *ctrlr;
+	struct spdk_nvme_ctrlr_opts opts = {.hostnqn = UT_HOSTNQN};
+	struct nvme_ctrlr *nvme_ctrlr;
+	const int STRING_SIZE = 32;
+	const char *attached_names[STRING_SIZE];
+	struct nvme_bdev *nbdev;
+	struct spdk_bdev_io *bdev_io;
+	struct spdk_io_channel *ch;
+	int rc;
+	struct spdk_bdev_nvme_ctrlr_opts bdev_opts = {0};
+
+	spdk_bdev_nvme_get_default_ctrlr_opts(&bdev_opts);
+	bdev_opts.multipath = false;
+
+	memset(attached_names, 0, sizeof(char *) * STRING_SIZE);
+	ut_init_trid(&trid);
+
+	set_thread(0);
+
+	ctrlr = ut_attach_ctrlr(&trid, 1, false, false);
+	SPDK_CU_ASSERT_FATAL(ctrlr != NULL);
+
+	g_ut_attach_ctrlr_status = 0;
+	g_ut_attach_bdev_count = 1;
+
+	rc = spdk_bdev_nvme_create(&trid, "nvme0", attached_names, STRING_SIZE,
+				   attach_ctrlr_done, NULL, &opts, &bdev_opts);
+	CU_ASSERT(rc == 0);
+
+	spdk_delay_us(1000);
+	poll_threads();
+
+	nvme_ctrlr = nvme_ctrlr_get_by_name("nvme0");
+	SPDK_CU_ASSERT_FATAL(nvme_ctrlr != NULL);
+
+	nbdev = nvme_ctrlr_get_ns(nvme_ctrlr, 1)->bdev;
+	SPDK_CU_ASSERT_FATAL(nbdev != NULL);
+
+	ch = spdk_get_io_channel(nbdev);
+	SPDK_CU_ASSERT_FATAL(ch != NULL);
+
+	bdev_io = ut_alloc_bdev_io(SPDK_BDEV_IO_TYPE_COMPARE_AND_WRITE,
+				   nbdev, ch);
+	SPDK_CU_ASSERT_FATAL(bdev_io != NULL);
+
+	ut_test_fused_completion_orders(bdev_io);
+
+	free(bdev_io);
+	spdk_put_io_channel(ch);
 	poll_threads();
 
 	rc = spdk_bdev_nvme_delete("nvme0", &g_any_path, NULL, NULL);
@@ -9087,6 +9244,7 @@ main(int argc, char **argv)
 	CU_ADD_TEST(suite, test_set_opts_rdma_umr_per_io);
 	CU_ADD_TEST(suite, test_bdev_nvme_path_iterators);
 	CU_ADD_TEST(suite, test_set_timeouts);
+	CU_ADD_TEST(suite, test_fused_completion_orders);
 
 	allocate_threads(3);
 	set_thread(0);
