@@ -1666,6 +1666,12 @@ vhost_register_unix_socket(const char *path, const char *ctrl_name,
 
 	rte_vhost_driver_get_protocol_features(path, &features);
 	features |= protocol_features;
+	/*
+	 * Memory updates through ADD_MEM_REG/REM_MEM_REG are not drained or
+	 * unregistered like SET_MEM_TABLE, so do not let the front-end pick
+	 * them.
+	 */
+	features &= ~(1ULL << VHOST_USER_PROTOCOL_F_CONFIGURE_MEM_SLOTS);
 	rte_vhost_driver_set_protocol_features(path, features);
 
 	if (rte_vhost_driver_start(path) != 0) {
