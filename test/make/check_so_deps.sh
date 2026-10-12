@@ -217,6 +217,11 @@ function confirm_abi_deps() {
 			soname_regexp = ^libspdk_nvme\\.so\\.19\\.*$
 			name = spdk_nvme_ctrlr_data
 			has_size_change = no
+		[suppress_type]
+			label = Added Reachability Reporting notices to OAES using reserved bits
+			soname_regexp = ^libspdk_nvme\\.so\\.19\\.*$
+			name = spdk_nvme_cdata_oaes
+			has_size_change = no
 	EOF
 
 	for object in "$libdir"/libspdk_*.so; do

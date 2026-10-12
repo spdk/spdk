@@ -2,7 +2,7 @@
  *   Copyright (C) 2017 Intel Corporation. All rights reserved.
  *   Copyright (c) 2019, 2020 Mellanox Technologies LTD. All rights reserved.
  *   Copyright (c) 2021, 2023 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
- *   Copyright (c) 2024 Samsung Electronics Co., Ltd. All rights reserved.
+ *   Copyright (c) 2024, 2026 Samsung Electronics Co., Ltd. All rights reserved.
  *   Copyright (c) 2025, Oracle and/or its affiliates.
  */
 
@@ -2466,6 +2466,10 @@ nvmf_ctrlr_set_features_async_event_configuration(struct spdk_nvmf_request *req)
 	ctrlr->feat.async_event_configuration.raw = cmd->cdw11;
 	ctrlr->feat.async_event_configuration.bits.reserved1 = 0;
 	ctrlr->feat.async_event_configuration.bits.reserved2 = 0;
+	ctrlr->feat.async_event_configuration.bits.reserved3 = 0;
+	/* Reachability notices are not supported. */
+	ctrlr->feat.async_event_configuration.bits.reachability_assoc_notice = 0;
+	ctrlr->feat.async_event_configuration.bits.reachability_group_notice = 0;
 	return SPDK_NVMF_REQUEST_EXEC_STATUS_COMPLETE;
 }
 

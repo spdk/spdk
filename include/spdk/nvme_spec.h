@@ -960,7 +960,12 @@ union spdk_nvme_feat_async_event_configuration {
 		uint8_t telemetry_log_notice	: 1;
 		uint8_t ana_change_notice	: 1;
 		uint8_t reserved1		: 4;
-		uint16_t reserved2		: 15;
+		uint16_t reserved2		: 1;
+		/** Reachability Association change */
+		uint16_t reachability_assoc_notice	: 1;
+		/** Reachability Group change */
+		uint16_t reachability_group_notice	: 1;
+		uint16_t reserved3		: 12;
 		/** Discovery log change (refer to the NVMe over Fabrics specification) */
 		uint16_t discovery_log_change_notice	: 1;
 	} bits;
@@ -2591,7 +2596,12 @@ struct spdk_nvme_cdata_oaes {
 	/* Supports Normal NVM Subsystem Shutdown event. */
 	uint32_t	nnvm_sse : 1;
 
-	uint32_t	reserved3 : 11;
+	uint32_t	reserved3 : 1;
+
+	/* Supports Reachability Groups and Reachability Association Change Notices. */
+	uint32_t	rgcns : 1;
+
+	uint32_t	reserved5 : 9;
 
 	/* Supports Zone Descriptor Change Notices (refer to the ZNS Command Set specification) */
 	uint32_t	zdes_change_notices : 1;
@@ -2741,7 +2751,18 @@ struct spdk_nvme_ctrlr_data {
 	/** Command Retry Delay Time 1, 2 and 3 */
 	uint16_t		crdt[3];
 
-	uint8_t			reserved_134[119];
+	/** Controller Reachability Capabilities */
+	struct {
+		/* Reachability Reporting Supported */
+		uint8_t		rrsup : 1;
+
+		/* Reachability Group ID Changeable */
+		uint8_t		rgidc : 1;
+
+		uint8_t		reserved : 6;
+	} crcap;
+
+	uint8_t			reserved_135[118];
 
 	/** NVM Subsystem Report */
 	struct {
@@ -4199,7 +4220,15 @@ enum spdk_nvme_log_page {
 	/** Rotational media information (optional) */
 	SPDK_NVME_LOG_ROTATIONAL_MEDIA_INFORMATION	= 0x16,
 
-	/* 0x17-0x1f - reserved */
+	/* 0x17-0x19 - not defined in SPDK */
+
+	/** Reachability groups (optional) */
+	SPDK_NVME_LOG_REACHABILITY_GROUPS	= 0x1A,
+
+	/** Reachability associations (optional) */
+	SPDK_NVME_LOG_REACHABILITY_ASSOCIATIONS	= 0x1B,
+
+	/* 0x1c-0x1f - not defined in SPDK */
 
 	/** FDP configurations (optional) */
 	SPDK_NVME_LOG_FDP_CONFIGURATIONS	= 0x20,
@@ -4573,7 +4602,14 @@ enum spdk_nvme_async_event_info_notice {
 	/* Asymmetric Namespace Access Change */
 	SPDK_NVME_ASYNC_EVENT_ANA_CHANGE		= 0x3,
 
-	/* 0x4 - 0xEF Reserved */
+	/* 0x4 - 0x6 - not defined in SPDK */
+
+	/* Reachability Group Change */
+	SPDK_NVME_ASYNC_EVENT_REACHABILITY_GROUP_CHANGE	= 0x7,
+	/* Reachability Association Change */
+	SPDK_NVME_ASYNC_EVENT_REACHABILITY_ASSOC_CHANGE	= 0x8,
+
+	/* 0x9 - 0xEF - not defined in SPDK */
 
 	/** Discovery log change event(refer to the NVMe over Fabrics specification) */
 	SPDK_NVME_ASYNC_EVENT_DISCOVERY_LOG_CHANGE	= 0xF0,
@@ -4607,6 +4643,82 @@ union spdk_nvme_async_event_completion {
 	} bits;
 };
 SPDK_STATIC_ASSERT(sizeof(union spdk_nvme_async_event_completion) == 4, "Incorrect size");
+
+/** Reachability Groups log page LSP bit 0: Return Groups Only (RGO) */
+#define SPDK_NVME_LOG_REACHABILITY_GROUPS_LSP_RGO	0x1
+/** Reachability Associations log page LSP bit 0: Return Associations Only (RAO) */
+#define SPDK_NVME_LOG_REACHABILITY_ASSOCIATIONS_LSP_RAO	0x1
+
+/**
+ * Reachability Groups log page header (\ref SPDK_NVME_LOG_REACHABILITY_GROUPS)
+ * followed by nrgd Reachability Group Descriptors.
+ */
+struct spdk_nvme_reachability_groups_page {
+	/** Change Count of the log page */
+	uint64_t	chngc;
+	/** Number of Reachability Group Descriptors */
+	uint16_t	nrgd;
+	uint8_t		reserved[6];
+};
+SPDK_STATIC_ASSERT(sizeof(struct spdk_nvme_reachability_groups_page) == 16, "Incorrect size");
+
+/**
+ * Reachability Group Descriptor header, followed by nnid 4-byte NSIDs.
+ */
+struct spdk_nvme_reachability_group_desc {
+	/** Reachability Group Identifier */
+	uint32_t	rgid;
+	/** Number of NSID Values */
+	uint32_t	nnid;
+	/** Change Count of this descriptor, 0h if not reported */
+	uint64_t	chngc;
+	uint8_t		reserved[16];
+	/** Namespace Identifier List, in ascending order */
+	uint32_t	nsid[];
+};
+SPDK_STATIC_ASSERT(sizeof(struct spdk_nvme_reachability_group_desc) == 32, "Incorrect size");
+
+/**
+ * Reachability Associations log page header (\ref SPDK_NVME_LOG_REACHABILITY_ASSOCIATIONS)
+ * followed by nrad Reachability Association Descriptors.
+ */
+struct spdk_nvme_reachability_associations_page {
+	/** Change Count of the log page */
+	uint64_t	chngc;
+	/** Number of Reachability Association Descriptors */
+	uint16_t	nrad;
+	uint8_t		reserved[6];
+};
+SPDK_STATIC_ASSERT(sizeof(struct spdk_nvme_reachability_associations_page) == 16,
+		   "Incorrect size");
+
+/** Reachability Association Characteristics */
+enum spdk_nvme_reachability_assoc_char {
+	/** Reachable with no performance characteristics specified */
+	SPDK_NVME_REACHABILITY_RAC_REACHABLE		= 0x1,
+	/** Fast copy operations are supported */
+	SPDK_NVME_REACHABILITY_RAC_FAST_COPY		= 0x2,
+	/** Fast copy operations are not supported */
+	SPDK_NVME_REACHABILITY_RAC_NO_FAST_COPY		= 0x3,
+};
+
+/**
+ * Reachability Association Descriptor header, followed by nrid 4-byte RGIDs.
+ */
+struct spdk_nvme_reachability_assoc_desc {
+	/** Reachability Association Identifier */
+	uint32_t	rasid;
+	/** Number of RGID Values */
+	uint32_t	nrid;
+	/** Change Count of this descriptor, 0h if not reported */
+	uint64_t	chngc;
+	/** Reachability Association Characteristics (\ref spdk_nvme_reachability_assoc_char) */
+	uint8_t		rac;
+	uint8_t		reserved[15];
+	/** Reachability Group Identifier List, in ascending order */
+	uint32_t	rgid[];
+};
+SPDK_STATIC_ASSERT(sizeof(struct spdk_nvme_reachability_assoc_desc) == 32, "Incorrect size");
 
 /**
  * Firmware slot information page (\ref SPDK_NVME_LOG_FIRMWARE_SLOT)
