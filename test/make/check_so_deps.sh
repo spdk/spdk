@@ -212,6 +212,11 @@ function confirm_abi_deps() {
 			soname_regexp = ^libspdk_bdev\\.so\\.20\\.*$
 			has_data_member = internal
 			has_size_change = no
+		[suppress_type]
+			label = Added Identify Controller fields of NVMe 2.4 and SLM 1.3 using reserved space
+			soname_regexp = ^libspdk_nvme\\.so\\.19\\.*$
+			name = spdk_nvme_ctrlr_data
+			has_size_change = no
 	EOF
 
 	for object in "$libdir"/libspdk_*.so; do

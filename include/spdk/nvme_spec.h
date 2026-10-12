@@ -1516,6 +1516,59 @@ struct spdk_nvme_cmd {
 };
 SPDK_STATIC_ASSERT(sizeof(struct spdk_nvme_cmd) == 64, "Incorrect size");
 
+/**
+ * SLM Format data structure (SLM Command Set Figure 30)
+ */
+struct spdk_nvme_slm_format {
+	/** Data Size, as a power of two (2^n) bytes; only 0h (1 byte) is defined */
+	uint8_t		ds;
+	uint8_t		reserved1[14];
+	uint8_t		reserved15 : 7;
+	/** Valid */
+	uint8_t		val : 1;
+};
+SPDK_STATIC_ASSERT(sizeof(struct spdk_nvme_slm_format) == 16, "Incorrect size");
+
+/**
+ * I/O Command Set specific Identify Namespace data structure for the
+ * SLM Command Set (CNS 05h, CSI 03h; SLM Command Set Figure 29)
+ *
+ * The specification places NOWG, MCMCL and MCMSSRL at offsets that are not
+ * naturally aligned, so the structure is packed.
+ */
+#pragma pack(push, 1)
+struct spdk_nvme_slm_ns_data {
+	/** Namespace Size, in bytes */
+	uint64_t			nsze;
+	/** Number of Formats (0's based) */
+	uint8_t				nf;
+	/** Namespace Optimal Write Granularity, 2^n dwords */
+	uint32_t			nowg;
+	/** Memory Copy Maximum Copy Length, in bytes */
+	uint64_t			mcmcl;
+	/** Memory Copy Maximum Single Source Range Length, in bytes */
+	uint32_t			mcmssrl;
+	/** Memory Copy Maximum Source Range Count (0's based) */
+	uint8_t				mcmsrc;
+	uint8_t				reserved26[486];
+	/** SLM Format List */
+	struct spdk_nvme_slm_format	format[32];
+	uint8_t				reserved1024[3072];
+};
+#pragma pack(pop)
+SPDK_STATIC_ASSERT(sizeof(struct spdk_nvme_slm_ns_data) == 4096, "Incorrect size");
+
+/**
+ * I/O Command Set specific Identify Controller data structure for the
+ * SLM Command Set (CNS 06h, CSI 03h; SLM Command Set Figure 31)
+ */
+struct spdk_nvme_slm_ctrlr_data {
+	/** Version of the SLM Command Set specification supported */
+	union spdk_nvme_vs_register	ver;
+	uint8_t				reserved4[4092];
+};
+SPDK_STATIC_ASSERT(sizeof(struct spdk_nvme_slm_ctrlr_data) == 4096, "Incorrect size");
+
 struct spdk_nvme_status {
 	uint16_t p	:  1;	/* phase tag */
 	uint16_t sc	:  8;	/* status code */
@@ -1589,6 +1642,107 @@ struct spdk_nvme_scc_source_range {
 	uint16_t elbatm;
 };
 SPDK_STATIC_ASSERT(sizeof(struct spdk_nvme_scc_source_range) == 32, "Incorrect size");
+
+/**
+ * Copy command Source Range Entry, Copy Descriptor Format 2h (NVM Command Set).
+ * The source is described with LBAs of a namespace that may differ from the destination.
+ */
+struct spdk_nvme_scc_source_range_fmt2 {
+	/** Source Namespace Identifier */
+	uint32_t	snsid;
+	uint32_t	reserved4;
+	/** Starting LBA */
+	uint64_t	slba;
+	/** Number of Logical Blocks (0's based) */
+	uint16_t	nlb;
+	/** Command Extension Type */
+	uint16_t	cetype		: 4;
+	uint16_t	reserved18	: 12;
+	/** Command Extension Value */
+	uint16_t	cev;
+	/** Source Options: bits 14:00 reserved */
+	uint16_t	sopt_reserved	: 15;
+	/** Source Options: Fast Copy Only (FCO) */
+	uint16_t	fco		: 1;
+	/** Expected Initial Logical Block Reference Tag */
+	uint32_t	eilbrt;
+	/** Expected Logical Block Application Tag */
+	uint16_t	elbat;
+	/** Expected Logical Block Application Tag Mask */
+	uint16_t	elbatm;
+};
+SPDK_STATIC_ASSERT(sizeof(struct spdk_nvme_scc_source_range_fmt2) == 32, "Incorrect size");
+
+/**
+ * Copy command Source Range Entry, Copy Descriptor Format 3h (NVM Command Set).
+ * Like Format 2h, with the 80-bit Expected Logical Block Storage and Reference Tag used by the
+ * 64b guard protection information formats.
+ */
+struct spdk_nvme_scc_source_range_fmt3 {
+	/** Source Namespace Identifier */
+	uint32_t	snsid;
+	uint32_t	reserved4;
+	/** Starting LBA */
+	uint64_t	slba;
+	/** Number of Logical Blocks (0's based) */
+	uint16_t	nlb;
+	/** Command Extension Type */
+	uint16_t	cetype		: 4;
+	uint16_t	reserved18	: 12;
+	/** Command Extension Value */
+	uint16_t	cev;
+	/** Source Options: bits 14:00 reserved */
+	uint16_t	sopt_reserved	: 15;
+	/** Source Options: Fast Copy Only (FCO) */
+	uint16_t	fco		: 1;
+	uint16_t	reserved24;
+	/** Expected Logical Block Storage Tag and Expected Initial Logical Block Reference Tag */
+	uint8_t		elbt[10];
+	/** Expected Logical Block Application Tag */
+	uint16_t	elbat;
+	/** Expected Logical Block Application Tag Mask */
+	uint16_t	elbatm;
+};
+SPDK_STATIC_ASSERT(sizeof(struct spdk_nvme_scc_source_range_fmt3) == 40, "Incorrect size");
+
+/**
+ * Memory Copy command Source Range Entry, Copy Descriptor Format 4h
+ * (SLM Command Set). The source is described with bytes of a memory namespace.
+ */
+struct spdk_nvme_slm_source_range_fmt4 {
+	/** Source Namespace Identifier */
+	uint32_t	snsid;
+	uint32_t	reserved4;
+	/** Starting Address */
+	uint64_t	saddr;
+	/** Number of Bytes */
+	uint32_t	nbyte;
+	uint16_t	reserved20;
+	/** Source Options: bits 14:00 reserved */
+	uint16_t	sopt_reserved	: 15;
+	/** Source Options: Fast Copy Only (FCO) */
+	uint16_t	fco		: 1;
+	uint32_t	reserved24;
+	uint32_t	reserved28;
+};
+SPDK_STATIC_ASSERT(sizeof(struct spdk_nvme_slm_source_range_fmt4) == 32, "Incorrect size");
+
+/**
+ * Copy Descriptor Formats, selected by the Descriptor Format field of Copy command
+ * dword 12 (\ref spdk_nvme_cmd_cdw12 copy.df).
+ */
+enum spdk_nvme_copy_desc_fmt {
+	/** Format 0h: \ref spdk_nvme_scc_source_range */
+	SPDK_NVME_COPY_DESC_FMT_0	= 0x0,
+	/** Format 1h: Format 0h with 64b guard protection information */
+	SPDK_NVME_COPY_DESC_FMT_1	= 0x1,
+	/** Format 2h: \ref spdk_nvme_scc_source_range_fmt2 */
+	SPDK_NVME_COPY_DESC_FMT_2	= 0x2,
+	/** Format 3h: \ref spdk_nvme_scc_source_range_fmt3 */
+	SPDK_NVME_COPY_DESC_FMT_3	= 0x3,
+	/** Format 4h: \ref spdk_nvme_slm_source_range_fmt4 */
+	SPDK_NVME_COPY_DESC_FMT_4	= 0x4,
+};
 
 /**
  * Status code types
@@ -1964,7 +2118,11 @@ struct spdk_nvme_host_behavior {
 	uint8_t acre;
 	uint8_t etdas;
 	uint8_t lbafee;
-	uint8_t reserved[509];
+	/** Host Dispersed Namespace Support */
+	uint8_t hdisns;
+	/** Copy Descriptor Formats Enable, bit n enables Copy Descriptor Format n */
+	uint16_t cdfe;
+	uint8_t reserved[506];
 };
 SPDK_STATIC_ASSERT(sizeof(struct spdk_nvme_host_behavior) == 512, "Incorrect size");
 #pragma pack(pop)
@@ -2876,10 +3034,14 @@ struct spdk_nvme_ctrlr_data {
 	/** atomic compare & write unit */
 	uint16_t		acwu;
 
-	/** optional copy formats supported */
+	/** copy descriptor formats supported */
 	struct {
 		uint16_t	copy_format0 : 1;
-		uint16_t	reserved1: 15;
+		uint16_t	copy_format1 : 1;
+		uint16_t	copy_format2 : 1;
+		uint16_t	copy_format3 : 1;
+		uint16_t	copy_format4 : 1;
+		uint16_t	reserved1: 11;
 	} ocfs;
 
 
