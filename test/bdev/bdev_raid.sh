@@ -1067,7 +1067,7 @@ function raid_nvmf_uaf_test() {
 		# Mount filesystem and start I/O workload
 		local data_dir="$raid_uaf_tmp_dir/data"
 		mkdir -p $data_dir
-		mkfs -t xfs -f $new_nvme_dev > /dev/null 2>&1
+		mkfs -t xfs -f -l size=64m $new_nvme_dev > /dev/null 2>&1
 		mount -t xfs $new_nvme_dev $data_dir
 
 		fio --name=raid_uaf_test \
