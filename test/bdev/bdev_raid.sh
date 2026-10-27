@@ -126,7 +126,7 @@ function raid_io_resource_dependence() {
 
 	$rpc_py bdev_raid_create -r raid1 -b "'Base_1 Base_2'" -n raid
 
-	$rpc_py bdev_lvol_create_lvstore raid lvs -c 8192
+	$rpc_py bdev_lvol_create_lvstore raid lvs -c 8192 -m 1
 
 	for lv_size in 256 768; do
 		echo "==== Testing LV size: ${lv_size} ===="
