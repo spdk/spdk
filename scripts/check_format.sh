@@ -325,12 +325,16 @@ check_function_conventions() {
 		exported_symbols=()
 		if ls "$c_lib"/*.map &> /dev/null; then
 			lib_map_file="$(ls "$c_lib"/*.map)"
+		elif ls "$c_lib"/*/*.map &> /dev/null; then
+			# A directory of sources shared by the libraries below it, like
+			# lib/env/, is exported through their map files.
+			lib_map_file="$(ls "$c_lib"/*/*.map)"
 		fi
 		# Matching groups are 1. leading +sign. 2, function name 3. argument list / anything after that.
 		# Capture just the names of newly added (or modified) functions that start with "spdk_"
-		mapfile -t defined_symbols < <(git diff -U0 $commit_to_compare HEAD -- $c_lib | sed -En 's/(^[+])(spdk[a-z,A-Z,0-9,_]*)(\(.*)/\2/p')
+		mapfile -t defined_symbols < <(git diff -U0 $commit_to_compare HEAD -- ":(glob)$c_lib/*.c" | sed -En 's/(^[+])(spdk[a-z,A-Z,0-9,_]*)(\(.*)/\2/p')
 		# Capture the names of removed symbols to catch edge cases where we just move definitions around.
-		mapfile -t removed_symbols < <(git diff -U0 $commit_to_compare HEAD -- $c_lib | sed -En 's/(^[-])(spdk[a-z,A-Z,0-9,_]*)(\(.*)/\2/p')
+		mapfile -t removed_symbols < <(git diff -U0 $commit_to_compare HEAD -- ":(glob)$c_lib/*.c" | sed -En 's/(^[-])(spdk[a-z,A-Z,0-9,_]*)(\(.*)/\2/p')
 		for symbol in "${removed_symbols[@]}"; do
 			for i in "${!defined_symbols[@]}"; do
 				if [[ ${defined_symbols[i]} = "$symbol" ]]; then
@@ -340,7 +344,7 @@ check_function_conventions() {
 		done
 		# It's possible that we just modified a functions arguments so unfortunately we can't just look at changed lines in this function.
 		# matching groups are 1. All leading whitespace 2. function name. Capture just the symbol name.
-		mapfile -t exported_symbols < <(sed -En 's/(^[[:space:]]*)(spdk[a-z,A-Z,0-9,_]*);/\2/p' < $lib_map_file)
+		mapfile -t exported_symbols < <(sed -En 's/(^[[:space:]]*)(spdk[a-z,A-Z,0-9,_]*);/\2/p' $lib_map_file)
 		for defined_symbol in "${defined_symbols[@]}"; do
 			# if the list of defined symbols is equal to the list of removed symbols, then we are left with a single empty element. skip it.
 			if [ "$defined_symbol" = '' ]; then
