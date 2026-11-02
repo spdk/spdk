@@ -119,6 +119,7 @@
 	spdk_mem_map_translate;
 	spdk_mem_register;
 	spdk_mem_unregister;
+	spdk_mem_reserve;
 	spdk_mem_get_fd_and_offset;
 	spdk_mem_get_numa_id;
 	spdk_pci_event_listen;
