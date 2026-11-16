@@ -123,8 +123,8 @@ struct nvmf_vfio_user_req  {
 	struct iovec				iov[NVMF_VFIO_USER_MAX_IOVECS];
 	uint8_t					iovcnt;
 
-	/* NVMF_VFIO_USER_MAX_IOVECS worth of dma_sg_t. */
-	uint8_t					sg[];
+	/* NVMF_VFIO_USER_MAX_IOVECS worth of dma_sg_t, which needs 8-byte alignment. */
+	uint8_t					sg[] __attribute__((aligned(8)));
 };
 
 #define MAP_R			(0)
