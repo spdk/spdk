@@ -17,6 +17,23 @@ SUB_CC = $(patsubst %ccc-analyzer,$(DEFAULT_CC),$(CC))
 
 VFIO_USER_CFG_OPTS = --buildtype $(VFIO_USER_BUILD_TYPE) -Ddefault_library=$(VFIO_USER_BUILD_SHARED) -Dlibdir=$(VFIO_USER_LIB_PREFIX)
 
+ifeq ($(CONFIG_ASAN),y)
+ifeq ($(CONFIG_UBSAN),y)
+VFIO_USER_CFG_OPTS += -Db_sanitize=address,undefined
+else
+VFIO_USER_CFG_OPTS += -Db_sanitize=address
+endif
+else ifeq ($(CONFIG_UBSAN),y)
+VFIO_USER_CFG_OPTS += -Db_sanitize=undefined
+endif
+
+ifeq ($(CC_TYPE)-$(CONFIG_SHARED),clang-y)
+ifneq ($(filter y,$(CONFIG_ASAN) $(CONFIG_UBSAN)),)
+# Clang links the sanitizer runtime into executables only, not shared libraries.
+VFIO_USER_CFG_OPTS += -Db_lundef=false
+endif
+endif
+
 ifeq ($(V),1)
 VFIO_USER_MESON_COMPILE_OPTS = --verbose
 VFIO_USER_MESON_INSTALL_OPTS =
