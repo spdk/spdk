@@ -34,6 +34,7 @@ gen_conf() {
 	local method methods
 	local param params
 	local config
+	local json
 
 	# Pick references to all assoc arrays and build subsystem's config
 	# around them. The assoc array should be the name of the rpc method
@@ -74,22 +75,30 @@ gen_conf() {
 		)")
 	done
 
-	jq . <<- JSON | tee /dev/stderr
-		{
-		  "subsystems": [
-		    {
-		      "subsystem": "bdev",
-		      "config": [
-		        ${config[*]},
+	json=$(
+		jq . <<- JSON
 			{
-			  "method": "bdev_wait_for_examine"
+			  "subsystems": [
+			    {
+			      "subsystem": "bdev",
+			      "config": [
+			        ${config[*]},
+				{
+				  "method": "bdev_wait_for_examine"
+				}
+			      ]
+			    }
+			    ${extra_subsystems[*]:+,${extra_subsystems[*]}}
+			  ]
 			}
-		      ]
-		    }
-		    ${extra_subsystems[*]:+,${extra_subsystems[*]}}
-		  ]
-		}
-	JSON
+		JSON
+	)
+
+	# stdout goes to spdk_dd, so copy the config to stderr for the log.
+	# Use fd 2, because tee /dev/stderr would open the file that stderr
+	# is redirected to with O_TRUNC.
+	printf '%s\n' "$json"
+	printf '%s\n' "$json" >&2
 
 	xtrace_restore
 }
