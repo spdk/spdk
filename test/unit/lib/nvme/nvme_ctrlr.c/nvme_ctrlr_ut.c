@@ -2880,6 +2880,57 @@ test_nvme_ctrlr_register_timeout_callback(void)
 }
 
 static void
+test_nvme_ctrlr_register_timeout_callback_ticks(void)
+{
+	struct spdk_nvme_ctrlr ctrlr = {};
+	struct spdk_nvme_ctrlr_process *proc;
+	/* Round rates and a rate that, like most real TSC rates, isn't a whole number of MHz */
+	const uint64_t rates[] = { 1000000000ULL, 2500000000ULL, 3500000000ULL, 2399987654ULL };
+	const uint64_t three_hours_us = 3 * 3600 * SPDK_SEC_TO_USEC;
+	uint64_t hz, max_sec;
+	size_t i;
+
+	ctrlr.trid.trtype = SPDK_NVME_TRANSPORT_PCIE;
+	TAILQ_INIT(&ctrlr.active_procs);
+	SPDK_CU_ASSERT_FATAL(nvme_ctrlr_add_process(&ctrlr, NULL) == 0);
+	proc = TAILQ_FIRST(&ctrlr.active_procs);
+	SPDK_CU_ASSERT_FATAL(proc != NULL);
+
+	for (i = 0; i < SPDK_COUNTOF(rates); i++) {
+		hz = rates[i];
+		max_sec = UINT64_MAX / 2 / hz;
+		MOCK_SET(spdk_get_ticks_hz, hz);
+
+		/* Same result as timeout_us * hz / 1000000 where that doesn't overflow */
+		spdk_nvme_ctrlr_register_timeout_callback(&ctrlr, 1, 1500001, ut_timeout_cb, NULL);
+		CU_ASSERT(proc->timeout_io_ticks == hz / SPDK_SEC_TO_USEC);
+		CU_ASSERT(proc->timeout_admin_ticks == 1500001 * hz / SPDK_SEC_TO_USEC);
+
+		/* 3 hours overflows timeout_us * hz, but not the conversion */
+		spdk_nvme_ctrlr_register_timeout_callback(&ctrlr, three_hours_us,
+				three_hours_us + 1, ut_timeout_cb, NULL);
+		CU_ASSERT(proc->timeout_io_ticks == 3 * 3600 * hz);
+		CU_ASSERT(proc->timeout_admin_ticks == 3 * 3600 * hz + hz / SPDK_SEC_TO_USEC);
+
+		/* The largest whole second below the cap is exact, one more second is capped */
+		spdk_nvme_ctrlr_register_timeout_callback(&ctrlr, max_sec * SPDK_SEC_TO_USEC,
+				(max_sec + 1) * SPDK_SEC_TO_USEC, ut_timeout_cb, NULL);
+		CU_ASSERT(proc->timeout_io_ticks == max_sec * hz);
+		CU_ASSERT(proc->timeout_admin_ticks == UINT64_MAX / 2);
+
+		/* Huge values are capped, and 0 still converts to 0 */
+		spdk_nvme_ctrlr_register_timeout_callback(&ctrlr, UINT64_MAX, 0,
+				ut_timeout_cb, NULL);
+		CU_ASSERT(proc->timeout_io_ticks == UINT64_MAX / 2);
+		CU_ASSERT(proc->timeout_admin_ticks == 0);
+	}
+
+	MOCK_CLEAR(spdk_get_ticks_hz);
+	nvme_ctrlr_remove_process(&ctrlr, proc);
+	CU_ASSERT(TAILQ_EMPTY(&ctrlr.active_procs));
+}
+
+static void
 test_nvme_ctrlr_set_arbitration_feature(void)
 {
 	struct spdk_nvme_ctrlr ctrlr = {};
@@ -4128,6 +4179,7 @@ main(int argc, char **argv)
 	CU_ADD_TEST(suite, test_alloc_io_qpair_fail);
 	CU_ADD_TEST(suite, test_nvme_ctrlr_add_remove_process);
 	CU_ADD_TEST(suite, test_nvme_ctrlr_register_timeout_callback);
+	CU_ADD_TEST(suite, test_nvme_ctrlr_register_timeout_callback_ticks);
 	CU_ADD_TEST(suite, test_nvme_ctrlr_set_arbitration_feature);
 	CU_ADD_TEST(suite, test_nvme_ctrlr_set_state);
 	CU_ADD_TEST(suite, test_nvme_ctrlr_active_ns_list_v0);

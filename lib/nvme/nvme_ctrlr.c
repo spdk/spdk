@@ -5599,9 +5599,9 @@ spdk_nvme_ctrlr_register_timeout_callback(struct spdk_nvme_ctrlr *ctrlr,
 		}
 
 		__atomic_store_n(&active_proc->timeout_io_ticks,
-				 timeout_io_us * spdk_get_ticks_hz() / 1000000ULL, __ATOMIC_RELAXED);
+				 spdk_usec_to_ticks(timeout_io_us), __ATOMIC_RELAXED);
 		__atomic_store_n(&active_proc->timeout_admin_ticks,
-				 timeout_admin_us * spdk_get_ticks_hz() / 1000000ULL, __ATOMIC_RELAXED);
+				 spdk_usec_to_ticks(timeout_admin_us), __ATOMIC_RELAXED);
 		/*
 		 * Other threads read the callback without the lock, so it is written only on the
 		 * first registration. A registration with the same callback changes only the ticks.

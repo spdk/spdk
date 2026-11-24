@@ -567,8 +567,8 @@ nvme_fabric_qpair_connect_async(struct spdk_nvme_qpair *qpair, uint32_t num_entr
 
 	/* If we time out, the qpair will abort the request upon destruction. */
 	if (ctrlr->opts.fabrics_connect_timeout_us > 0) {
-		status->timeout_tsc = spdk_get_ticks() + ctrlr->opts.fabrics_connect_timeout_us *
-				      spdk_get_ticks_hz() / SPDK_SEC_TO_USEC;
+		status->timeout_tsc = spdk_get_ticks() +
+				      spdk_usec_to_ticks(ctrlr->opts.fabrics_connect_timeout_us);
 	}
 
 	qpair->auth.flags.raw = 0;

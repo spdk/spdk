@@ -1357,7 +1357,7 @@ spdk_nvme_qpair_add_cmd_error_injection(struct spdk_nvme_ctrlr *ctrlr,
 
 	cmd->do_not_submit = do_not_submit;
 	cmd->err_count = err_count;
-	cmd->timeout_tsc = timeout_in_us * spdk_get_ticks_hz() / 1000000ULL;
+	cmd->timeout_tsc = spdk_usec_to_ticks(timeout_in_us);
 	cmd->opc = opc;
 	cmd->status.sct = sct;
 	cmd->status.sc = sc;
