@@ -16,6 +16,7 @@
 #include "spdk/queue.h"
 #include "spdk/pci_ids.h"
 #include "spdk/assert.h"
+#include "spdk/util.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -625,6 +626,50 @@ uint64_t spdk_get_ticks(void);
  * \return the tick rate of spdk_get_ticks() per second.
  */
 uint64_t spdk_get_ticks_hz(void);
+
+/**
+ * Convert microseconds to ticks of spdk_get_ticks().
+ *
+ * \param usec Time in microseconds.
+ *
+ * \return Number of ticks, capped at UINT64_MAX / 2 so that it can be added to
+ * spdk_get_ticks() without overflowing.
+ */
+static inline uint64_t
+spdk_usec_to_ticks(uint64_t usec)
+{
+	uint64_t hz = spdk_get_ticks_hz();
+	uint64_t sec = usec / SPDK_SEC_TO_USEC;
+	uint64_t rem_ticks = (usec % SPDK_SEC_TO_USEC) * hz / SPDK_SEC_TO_USEC;
+
+	if (hz && sec > (UINT64_MAX / 2 - rem_ticks) / hz) {
+		return UINT64_MAX / 2;
+	}
+
+	return sec * hz + rem_ticks;
+}
+
+/**
+ * Convert nanoseconds to ticks of spdk_get_ticks().
+ *
+ * \param nsec Time in nanoseconds.
+ *
+ * \return Number of ticks, capped at UINT64_MAX / 2 so that it can be added to
+ * spdk_get_ticks() without overflowing.
+ */
+static inline uint64_t
+spdk_nsec_to_ticks(uint64_t nsec)
+{
+	uint64_t hz = spdk_get_ticks_hz();
+	uint64_t sec = nsec / SPDK_SEC_TO_NSEC;
+	uint64_t rem_ticks = (nsec % SPDK_SEC_TO_NSEC) * hz / SPDK_SEC_TO_NSEC;
+
+	if (hz && sec > (UINT64_MAX / 2 - rem_ticks) / hz) {
+		return UINT64_MAX / 2;
+	}
+
+	return sec * hz + rem_ticks;
+}
 
 /**
  * Delay the given number of microseconds.

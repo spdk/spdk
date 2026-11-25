@@ -9,6 +9,7 @@
 #include "spdk_internal/cunit.h"
 
 #include "util/math.c"
+#include "common/lib/test_env.c"
 
 static void
 test_serial_number_arithmetic(void)
@@ -75,6 +76,48 @@ test_gcd_lcm(void)
 }
 
 static void
+test_time_to_ticks(void)
+{
+	/* Round rates and a rate that, like most real TSC rates, isn't a whole number of MHz */
+	const uint64_t rates[] = { 1000000000ULL, 2500000000ULL, 3500000000ULL, 2399987654ULL };
+	const uint64_t three_hours = 3 * 3600;
+	const uint64_t max_ticks = UINT64_MAX / 2;
+	uint64_t hz, max_sec;
+	size_t i;
+
+	for (i = 0; i < SPDK_COUNTOF(rates); i++) {
+		hz = rates[i];
+		max_sec = max_ticks / hz;
+		MOCK_SET(spdk_get_ticks_hz, hz);
+
+		/* Same result as value * hz / units where that doesn't overflow */
+		CU_ASSERT(spdk_usec_to_ticks(0) == 0);
+		CU_ASSERT(spdk_usec_to_ticks(1500001) == 1500001 * hz / SPDK_SEC_TO_USEC);
+		CU_ASSERT(spdk_nsec_to_ticks(1500000001) == hz + 500000001 * hz / SPDK_SEC_TO_NSEC);
+
+		/* 3 hours overflows value * hz, but not the conversion */
+		CU_ASSERT(spdk_usec_to_ticks(three_hours * SPDK_SEC_TO_USEC + 1) ==
+			  three_hours * hz + hz / SPDK_SEC_TO_USEC);
+		CU_ASSERT(spdk_nsec_to_ticks(three_hours * SPDK_SEC_TO_NSEC) == three_hours * hz);
+
+		/* The largest whole second below the cap is exact, one more second is capped */
+		CU_ASSERT(spdk_usec_to_ticks(max_sec * SPDK_SEC_TO_USEC) == max_sec * hz);
+		CU_ASSERT(spdk_usec_to_ticks((max_sec + 1) * SPDK_SEC_TO_USEC) == max_ticks);
+		CU_ASSERT(spdk_usec_to_ticks(UINT64_MAX) == max_ticks);
+	}
+
+	MOCK_SET(spdk_get_ticks_hz, 3500000000ULL);
+	CU_ASSERT(spdk_nsec_to_ticks(UINT64_MAX) == max_ticks);
+
+	/* A zero rate gives zero ticks */
+	MOCK_SET(spdk_get_ticks_hz, 0);
+	CU_ASSERT(spdk_usec_to_ticks(UINT64_MAX) == 0);
+	CU_ASSERT(spdk_nsec_to_ticks(UINT64_MAX) == 0);
+
+	MOCK_CLEAR(spdk_get_ticks_hz);
+}
+
+static void
 test_memset_s(void)
 {
 	char secret[] = "0123456789abcdef";
@@ -103,6 +146,7 @@ main(int argc, char **argv)
 	suite_math = CU_add_suite("math", NULL, NULL);
 	CU_ADD_TEST(suite_math, test_serial_number_arithmetic);
 	CU_ADD_TEST(suite_math, test_gcd_lcm);
+	CU_ADD_TEST(suite_math, test_time_to_ticks);
 
 	suite_erase = CU_add_suite("erase", NULL, NULL);
 	CU_ADD_TEST(suite_erase, test_memset_s);
