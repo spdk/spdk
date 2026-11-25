@@ -10608,11 +10608,11 @@ spdk_bdev_histogram_enable_ext(struct spdk_bdev *bdev, spdk_bdev_histogram_statu
 	bdev->internal.histogram_enabled = enable;
 	bdev->internal.histogram_io_type = opts->io_type;
 	bdev->internal.histogram_granularity = opts->granularity;
-	bdev->internal.histogram_min_val = opts->min_nsec * spdk_get_ticks_hz() / SPDK_SEC_TO_NSEC;
+	bdev->internal.histogram_min_val = spdk_nsec_to_ticks(opts->min_nsec);
 	if (opts->max_nsec == UINT64_MAX) {
 		bdev->internal.histogram_max_val = UINT64_MAX;
 	} else {
-		bdev->internal.histogram_max_val = opts->max_nsec * spdk_get_ticks_hz() / SPDK_SEC_TO_NSEC;
+		bdev->internal.histogram_max_val = spdk_nsec_to_ticks(opts->max_nsec);
 	}
 
 	if (enable) {
