@@ -2730,6 +2730,10 @@ nvme_rdma_ctrlr_disconnect_qpair(struct spdk_nvme_ctrlr *ctrlr, struct spdk_nvme
 	 * a poll group or not.
 	 */
 	if (qpair->async) {
+		/* The poll group completes the disconnect. Make sure it runs. */
+		if (qpair->poll_group != NULL) {
+			nvme_poll_group_write_disconnect_qpair_fd(qpair->poll_group->group);
+		}
 		return;
 	}
 
@@ -3968,6 +3972,29 @@ nvme_rdma_qpair_process_submits(struct nvme_rdma_poll_group *group,
 	}
 }
 
+static void
+nvme_rdma_poll_group_process_disconnected_qpairs(struct spdk_nvme_transport_poll_group *tgroup,
+		spdk_nvme_disconnected_qpair_cb disconnected_qpair_cb)
+{
+	struct spdk_nvme_qpair	*qpair, *tmp_qpair;
+	bool			disconnect_pending = false;
+	int			rc;
+
+	STAILQ_FOREACH_SAFE(qpair, &tgroup->disconnected_qpairs, poll_group_stailq, tmp_qpair) {
+		rc = nvme_rdma_ctrlr_disconnect_qpair_poll(qpair->ctrlr, qpair);
+		if (rc == 0) {
+			disconnected_qpair_cb(qpair, tgroup->group->ctx);
+		} else if (rc == -EAGAIN) {
+			disconnect_pending = true;
+		}
+	}
+
+	if (disconnect_pending) {
+		/* Keep the poll group running until the disconnects complete. */
+		nvme_poll_group_write_disconnect_qpair_fd(tgroup->group);
+	}
+}
+
 static int64_t
 nvme_rdma_poll_group_process_completions(struct spdk_nvme_transport_poll_group *tgroup,
 		uint32_t completions_per_qpair, spdk_nvme_disconnected_qpair_cb disconnected_qpair_cb)
@@ -3989,12 +4016,7 @@ nvme_rdma_poll_group_process_completions(struct spdk_nvme_transport_poll_group *
 
 	group = nvme_rdma_poll_group(tgroup);
 
-	STAILQ_FOREACH_SAFE(qpair, &tgroup->disconnected_qpairs, poll_group_stailq, tmp_qpair) {
-		rc = nvme_rdma_ctrlr_disconnect_qpair_poll(qpair->ctrlr, qpair);
-		if (rc == 0) {
-			disconnected_qpair_cb(qpair, tgroup->group->ctx);
-		}
-	}
+	nvme_rdma_poll_group_process_disconnected_qpairs(tgroup, disconnected_qpair_cb);
 
 	TAILQ_FOREACH_SAFE(rqpair, &group->connecting_qpairs, link_connecting, tmp_rqpair) {
 		qpair = &rqpair->qpair;
@@ -4112,13 +4134,11 @@ nvme_rdma_ctrlr_enable_interrupts(struct spdk_nvme_ctrlr *ctrlr)
 	return 0;
 }
 
-/*
- * Handle disconnected qpairs when interrupt support gets added.
- */
 static void
 nvme_rdma_poll_group_check_disconnected_qpairs(struct spdk_nvme_transport_poll_group *tgroup,
 		spdk_nvme_disconnected_qpair_cb disconnected_qpair_cb)
 {
+	nvme_rdma_poll_group_process_disconnected_qpairs(tgroup, disconnected_qpair_cb);
 }
 
 static int

@@ -22,6 +22,13 @@ DEFINE_STUB_V(spdk_mem_map_free, (struct spdk_mem_map **pmap));
 
 DEFINE_STUB(nvme_poll_group_connect_qpair, int, (struct spdk_nvme_qpair *qpair), 0);
 DEFINE_STUB(nvme_poll_group_add_qpair_fd, int, (struct spdk_nvme_qpair *qpair), 0);
+static int g_disconnect_qpair_fd_writes;
+
+void
+nvme_poll_group_write_disconnect_qpair_fd(struct spdk_nvme_poll_group *group)
+{
+	g_disconnect_qpair_fd_writes++;
+}
 
 DEFINE_STUB_V(nvme_qpair_resubmit_requests, (struct spdk_nvme_qpair *qpair, uint32_t num_requests));
 DEFINE_STUB(spdk_nvme_poll_group_process_completions, int64_t, (struct spdk_nvme_poll_group *group,
@@ -1950,6 +1957,56 @@ test_nvme_rdma_qpair_poll_accel_reentrant(void)
 	g_reentrant_test_rqpair = NULL;
 }
 
+static struct spdk_nvme_qpair *g_ut_disconnected_qpair;
+
+static void
+ut_disconnected_qpair_cb(struct spdk_nvme_qpair *qpair, void *poll_group_ctx)
+{
+	g_ut_disconnected_qpair = qpair;
+}
+
+static void
+test_nvme_rdma_poll_group_check_disconnected_qpairs(void)
+{
+	struct nvme_rdma_poll_group	group = {};
+	struct spdk_nvme_poll_group	pgroup = {};
+	struct spdk_nvme_ctrlr		ctrlr = {};
+	struct nvme_rdma_qpair		rqpair = {};
+	struct spdk_nvme_qpair		*qpair = &rqpair.qpair;
+
+	group.group.group = &pgroup;
+	STAILQ_INIT(&group.group.disconnected_qpairs);
+
+	qpair->ctrlr = &ctrlr;
+	qpair->trtype = SPDK_NVME_TRANSPORT_RDMA;
+	STAILQ_INSERT_HEAD(&group.group.disconnected_qpairs, qpair, poll_group_stailq);
+
+	/* Disconnect still in progress: no callback, and the disconnect eventfd is
+	 * rewritten so an interrupt mode poll group polls the qpair again. */
+	rqpair.state = NVME_RDMA_QPAIR_STATE_LINGERING;
+	rqpair.evt_timeout_ticks = UINT64_MAX;
+	rqpair.current_num_sends = 1;
+	g_ut_disconnected_qpair = NULL;
+	g_disconnect_qpair_fd_writes = 0;
+
+	nvme_rdma_poll_group_check_disconnected_qpairs(&group.group, ut_disconnected_qpair_cb);
+
+	CU_ASSERT(g_ut_disconnected_qpair == NULL);
+	CU_ASSERT(g_disconnect_qpair_fd_writes == 1);
+
+	/* Disconnect finished: the callback runs and nothing is rewritten. */
+	rqpair.state = NVME_RDMA_QPAIR_STATE_EXITED;
+	rqpair.current_num_sends = 0;
+	g_disconnect_qpair_fd_writes = 0;
+
+	nvme_rdma_poll_group_check_disconnected_qpairs(&group.group, ut_disconnected_qpair_cb);
+
+	CU_ASSERT(g_ut_disconnected_qpair == qpair);
+	CU_ASSERT(g_disconnect_qpair_fd_writes == 0);
+
+	STAILQ_REMOVE_HEAD(&group.group.disconnected_qpairs, poll_group_stailq);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -1987,6 +2044,7 @@ main(int argc, char **argv)
 	CU_ADD_TEST(suite, test_nvme_rdma_get_accel_no_poll_group);
 	CU_ADD_TEST(suite, test_nvme_rdma_qpair_teardown_polls_accel);
 	CU_ADD_TEST(suite, test_nvme_rdma_qpair_poll_accel_reentrant);
+	CU_ADD_TEST(suite, test_nvme_rdma_poll_group_check_disconnected_qpairs);
 
 	num_failures = spdk_ut_run_tests(argc, argv, NULL);
 	CU_cleanup_registry();
