@@ -2590,13 +2590,14 @@ bdev_nvme_reset_destroy_qpair(struct nvme_ctrlr_channel_iter *i,
 		if (nvme_qpair->ctrlr->dont_retry) {
 			spdk_nvme_qpair_set_abort_dnr(qpair, true);
 		}
-		spdk_nvme_ctrlr_disconnect_io_qpair(qpair);
 
 		/* The current full reset sequence will move to the next
 		 * ctrlr_channel after the qpair is actually disconnected.
 		 */
 		assert(ctrlr_ch->reset_iter == NULL);
 		ctrlr_ch->reset_iter = i;
+
+		spdk_nvme_ctrlr_disconnect_io_qpair(qpair);
 	} else {
 		nvme_ctrlr_for_each_channel_continue(i, 0);
 	}
