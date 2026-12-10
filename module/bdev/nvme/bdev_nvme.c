@@ -7300,7 +7300,9 @@ spdk_bdev_nvme_create(struct spdk_nvme_transport_id *trid,
 	ctx->drv_opts.disable_read_ana_log_page = true;
 	ctx->drv_opts.transport_tos = g_opts.transport_tos;
 	/* This module only reads header fields of the Identify NS data. */
-	ctx->drv_opts.ns_data_alloc_mode = SPDK_NVME_NS_DATA_ALLOC_MODE_HEAD;
+	if (!ctx->drv_opts.ns_data_alloc_mode) {
+		ctx->drv_opts.ns_data_alloc_mode = SPDK_NVME_NS_DATA_ALLOC_MODE_HEAD;
+	}
 
 	if (spdk_interrupt_mode_is_enabled()) {
 		if (trid->trtype == SPDK_NVME_TRANSPORT_PCIE ||
