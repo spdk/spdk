@@ -39,6 +39,7 @@ filter_devs() {
 		p_dev=/sys/dev/$type/$maj:$min
 		if [[ -e $p_dev ]]; then
 			printf '/dev/%s\n' "${devs[dev]}"
+			present+=("/dev/${devs[dev]}")
 
 			type=$(get_uevent_attr "$p_dev/uevent" DEVTYPE)
 			sub=$(readlink -f "$p_dev/subsystem") sub=${sub##*/}
@@ -95,6 +96,12 @@ action=${UEVENT_ACTION:-add}
 
 devs=("${devs[@]#/dev/}")
 [[ $action == add ]] && filter_devs
+
+if [[ -S /run/udev/control ]] && ((${#present[@]} > 0)); then
+	# The node in /dev exists before udev has run its rules, so wait for udev to finish.
+	udevadm wait --settle --timeout="$timeout" "${present[@]}" &> /dev/null \
+		|| echo "* udevadm wait failed (${present[*]})" >&"$err"
+fi
 
 ((${#devs[@]})) || exit 0
 
