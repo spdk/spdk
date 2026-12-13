@@ -123,7 +123,7 @@ configure_devices() {
 			printf 'Could not set queue depth (%s)\n' "$dev" >&2
 		fi
 		if [[ -e /sys/block/$dev/queue/scheduler ]]; then
-			echo none > "/sys/block/$dev/queue/scheduler"
+			echo none > "/sys/block/$dev/queue/scheduler" || return 1
 		fi
 	done
 }
