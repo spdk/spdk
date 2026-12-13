@@ -72,10 +72,6 @@ sleep 1
 iscsiadm -m discovery -t sendtargets -p $TARGET_IP:$ISCSI_PORT
 iscsiadm -m node --login -p $TARGET_IP:$ISCSI_PORT
 waitforiscsidevices 1
-# Let the initiator-side device probing settle; fio-wrapper writes to
-# the device's sysfs queue attributes, which fails with EBUSY while
-# the SCSI disk is still being scanned.
-sleep 2
 
 trap 'iscsicleanup; killprocess $pid; iscsitestfini; exit 1' SIGINT SIGTERM EXIT
 
