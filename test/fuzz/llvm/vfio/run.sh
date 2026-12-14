@@ -28,10 +28,12 @@ function start_llvm_fuzz() {
 	local vfiouser_io_dir=$fuzzer_dir/domain/2
 	local vfiouser_cfg=$fuzzer_dir/fuzz_vfio_json.conf
 	local suppress_file="/var/tmp/suppress_vfio_fuzz"
+	local ubsan_suppress_file=$fuzzer_dir/ubsan_suppress
 
 	# set LSAN_OPTIONS to "report_objects=1" to let the LLVM fuzzer report an address
 	# of leaked memory object
 	local LSAN_OPTIONS=report_objects=1:suppressions="$suppress_file":print_suppressions=0
+	local UBSAN_OPTIONS=$UBSAN_OPTIONS:suppressions=$ubsan_suppress_file
 
 	mkdir -p $fuzzer_dir $vfiouser_dir $vfiouser_io_dir $corpus_dir
 
@@ -42,6 +44,10 @@ function start_llvm_fuzz() {
 	# Suppress false memory leaks reported by LSan
 	echo "leak:spdk_nvmf_qpair_disconnect" > "$suppress_file"
 	echo "leak:nvmf_ctrlr_create" >> "$suppress_file"
+
+	# Suppress pointer overflow in libvfio-user DMA code, fixed by libvfio-user 5a06729
+	echo "pointer-overflow:libvfio-user/lib/dma.c" > "$ubsan_suppress_file"
+	echo "pointer-overflow:libvfio-user/lib/dma.h" >> "$ubsan_suppress_file"
 
 	$rootdir/test/app/fuzz/llvm_vfio_fuzz/llvm_vfio_fuzz \
 		-m $core \
