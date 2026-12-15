@@ -1181,6 +1181,7 @@ test_nvmf_rdma_resize_cq(void)
 	tnum_wr = rpoller.required_num_wr;
 	tnum_cqe = rpoller.num_cqe;
 	idevice.transport_type = IBV_TRANSPORT_IWARP;
+	rdevice.attr.max_cqe = 30;
 
 	rc = nvmf_rdma_resize_cq(&rqpair, &rdevice);
 	CU_ASSERT(rc == -1);
@@ -1222,6 +1223,24 @@ test_nvmf_rdma_resize_cq(void)
 	CU_ASSERT(rpoller.required_num_wr == 18 + MAX_WR_PER_QP(rqpair.max_queue_depth));
 	CU_ASSERT(rpoller.required_num_wr > tnum_wr);
 	CU_ASSERT(rpoller.num_cqe > tnum_cqe);
+
+	/* Test6: CQ already at max_cqe, a qpair that does not fit is refused, not added. */
+	tnum_wr = rpoller.required_num_wr;
+	tnum_cqe = rpoller.num_cqe;
+	CU_ASSERT(tnum_cqe == (int)rdevice.attr.max_cqe);
+
+	rc = nvmf_rdma_resize_cq(&rqpair, &rdevice);
+	CU_ASSERT(rc == -1);
+	CU_ASSERT(rpoller.required_num_wr == tnum_wr);
+	CU_ASSERT(rpoller.num_cqe == tnum_cqe);
+
+	/* Test7: CQ at max_cqe still takes a qpair that fits. */
+	rpoller.required_num_wr = rpoller.num_cqe - MAX_WR_PER_QP(rqpair.max_queue_depth);
+
+	rc = nvmf_rdma_resize_cq(&rqpair, &rdevice);
+	CU_ASSERT(rc == 0);
+	CU_ASSERT(rpoller.required_num_wr == rpoller.num_cqe);
+	CU_ASSERT(rpoller.num_cqe == tnum_cqe);
 }
 
 int

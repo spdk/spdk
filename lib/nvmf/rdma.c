@@ -973,6 +973,12 @@ nvmf_rdma_resize_cq(struct spdk_nvmf_rdma_qpair *rqpair, struct spdk_nvmf_rdma_d
 	required_num_wr = rpoller->required_num_wr + MAX_WR_PER_QP(rqpair->max_queue_depth);
 	num_cqe = rpoller->num_cqe;
 	if (num_cqe < required_num_wr) {
+		/* Refuse even when the CQ is already at max_cqe: an overrun CQ fails every later poll. */
+		if (required_num_wr > device->attr.max_cqe) {
+			SPDK_ERRLOG("RDMA CQE requirement (%d) exceeds device max_cqe limitation (%d)\n",
+				    required_num_wr, device->attr.max_cqe);
+			return -1;
+		}
 		num_cqe = spdk_max(num_cqe * 2, required_num_wr);
 		num_cqe = spdk_min(num_cqe, device->attr.max_cqe);
 	}
@@ -981,11 +987,6 @@ nvmf_rdma_resize_cq(struct spdk_nvmf_rdma_qpair *rqpair, struct spdk_nvmf_rdma_d
 		if (device->context->device->transport_type == IBV_TRANSPORT_IWARP) {
 			SPDK_ERRLOG("iWARP doesn't support CQ resize. Current capacity %u, required %u\n"
 				    "Using CQ of insufficient size may lead to CQ overrun\n", rpoller->num_cqe, num_cqe);
-			return -1;
-		}
-		if (required_num_wr > device->attr.max_cqe) {
-			SPDK_ERRLOG("RDMA CQE requirement (%d) exceeds device max_cqe limitation (%d)\n",
-				    required_num_wr, device->attr.max_cqe);
 			return -1;
 		}
 
