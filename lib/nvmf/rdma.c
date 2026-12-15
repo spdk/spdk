@@ -3950,6 +3950,25 @@ _nvmf_rdma_register_poller_in_group(void *c)
 	}
 }
 
+static int
+nvmf_rdma_poller_intr_poll(void *ctx)
+{
+	struct spdk_nvmf_rdma_poller *poller = ctx;
+	struct spdk_nvmf_rdma_transport *rtransport;
+	int count = 0, rc;
+
+	rtransport = SPDK_CONTAINEROF(poller->group->group.transport, struct spdk_nvmf_rdma_transport,
+				      transport);
+	do {
+		rc = nvmf_rdma_poller_poll(rtransport, poller);
+		if (rc > 0) {
+			count += rc;
+		}
+	} while (rc > 0);
+
+	return rc ? rc : count;
+}
+
 /*
  * Interrupt callback for poll group - called when CQ has events ready
  */
@@ -3957,14 +3976,10 @@ static int
 nvmf_rdma_poll_group_intr(void *ctx)
 {
 	struct spdk_nvmf_rdma_poller *poller = ctx;
-	struct spdk_nvmf_rdma_transport *rtransport;
 	struct ibv_cq *ev_cq;
 	void *ev_ctx;
 	int rc = 0;
-	int count = 0;
 
-	rtransport = SPDK_CONTAINEROF(poller->group->group.transport, struct spdk_nvmf_rdma_transport,
-				      transport);
 	rc = ibv_get_cq_event(poller->comp_channel, &ev_cq, &ev_ctx);
 	if (rc != 0) {
 		if (errno == EAGAIN || errno == EWOULDBLOCK) {
@@ -3983,14 +3998,8 @@ nvmf_rdma_poll_group_intr(void *ctx)
 			    spdk_strerror(errno));
 		return -1;
 	}
-	do {
-		rc = nvmf_rdma_poller_poll(rtransport, poller);
-		if (rc > 0) {
-			count += rc;
-		}
-	} while (rc > 0);
 
-	return rc ? rc : count;
+	return nvmf_rdma_poller_intr_poll(poller);
 }
 
 static void nvmf_rdma_poll_group_destroy(struct spdk_nvmf_transport_poll_group *group);
