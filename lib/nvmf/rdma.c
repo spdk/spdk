@@ -37,6 +37,7 @@ const struct spdk_nvmf_transport_ops spdk_nvmf_transport_rdma;
 #define NVMF_DEFAULT_RX_SGE		2
 
 #define NVMF_RDMA_MAX_EVENTS_PER_POLL	32
+#define NVMF_RDMA_MAX_COMPLETIONS_PER_POLL	32
 
 /* The RDMA completion queue size */
 #define DEFAULT_NVMF_RDMA_CQ_SIZE	4096
@@ -4608,7 +4609,7 @@ static int
 nvmf_rdma_poller_poll(struct spdk_nvmf_rdma_transport *rtransport,
 		      struct spdk_nvmf_rdma_poller *rpoller)
 {
-	struct ibv_wc wc[32];
+	struct ibv_wc wc[NVMF_RDMA_MAX_COMPLETIONS_PER_POLL];
 	struct spdk_nvmf_rdma_wr	*rdma_wr;
 	struct spdk_nvmf_rdma_request	*rdma_req;
 	struct spdk_nvmf_rdma_recv	*rdma_recv;
@@ -4631,7 +4632,7 @@ nvmf_rdma_poller_poll(struct spdk_nvmf_rdma_transport *rtransport,
 	}
 
 	/* Poll for completing operations. */
-	reaped = spdk_rdma_utils_poll_cq(rpoller->cq, 32, wc);
+	reaped = spdk_rdma_utils_poll_cq(rpoller->cq, SPDK_COUNTOF(wc), wc);
 	if (spdk_unlikely(reaped < 0)) {
 		SPDK_ERRLOG("Error polling CQ! (%d): %s\n",
 			    errno, spdk_strerror(errno));
